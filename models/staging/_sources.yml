@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: metroeats_raw
+    description: The five MetroEats CSV exports, loaded as-is by scripts/load_raw.py.
+    schema: raw
+    tables:
+      - name: orders
+        description: One row per order LINE (denormalized extract; customer and restaurant attributes repeat).
+      - name: customers
+      - name: restaurants
+      - name: menu_items
+      - name: drivers

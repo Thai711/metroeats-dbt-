@@ -1,0 +1,58 @@
+version: 2
+
+models:
+  - name: stg_orders
+    description: One row per order line, de-duplicated and cleaned (casing, types, line_no).
+    columns:
+      - name: order_status
+        description: delivered or cancelled, lower-cased from 5 spellings.
+        data_tests:
+          # WHY: the export has Delivered / DELIVERED / delivered. Every revenue filter uses
+          # order_status = 'delivered', so one stray spelling silently drops real sales.
+          # BREAKS DOWNSTREAM: fct_order_line would split into extra status groups and the
+          # "delivered net sales" figures from Milestone 2 would no longer reconcile.
+          - accepted_values:
+              arguments:
+                values: ['delivered', 'cancelled']
+      - name: payment_method
+        data_tests:
+          # WHY: 5 spellings of 3 methods in the export; the tip analysis groups by this column.
+          # BREAKS DOWNSTREAM: avg tip by payment method would show 5 groups instead of 3.
+          - accepted_values:
+              arguments:
+                values: ['card', 'paypal', 'apple_pay']
+
+  - name: stg_customers
+    description: One row per customer from the customer master.
+    columns:
+      - name: customer_id
+        data_tests:
+          # WHY: natural key and the snapshot unique_key for snap_customer.
+          # BREAKS DOWNSTREAM: a repeated id makes the snapshot write duplicate history and
+          # fans out every order that joins to dim_customer.
+          - unique
+          - not_null
+
+  - name: stg_restaurants
+    description: One row per restaurant; restaurants 41/42 are flagged as re-entered copies.
+    columns:
+      - name: restaurant_id
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_drivers
+    description: One row per driver.
+    columns:
+      - name: driver_id
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_menu_items
+    description: One row per menu item (catalogue); used only to cross-check prices.
+    columns:
+      - name: item_id
+        data_tests:
+          - unique
+          - not_null

@@ -1,0 +1,150 @@
+version: 2
+
+models:
+  - name: dim_customer
+    description: Type 2 customer dimension (one row per customer per loyalty-tier/location version).
+    columns:
+      - name: customer_key
+        description: >
+          Surrogate key for dim_customer. Must be unique because it is the primary key that
+          fct_order_line and fct_order join to; duplicates would cause fan-out and inflate
+          revenue and tip totals.
+        data_tests:
+          - unique
+          - not_null
+      - name: loyalty_tier
+        description: Bronze, Silver or Gold at the time of the version (Type 2).
+        data_tests:
+          # WHY: loyalty_tier drives the Gold/Silver retention analysis (Q2) and the tier mix (Q9).
+          # BREAKS DOWNSTREAM: an unexpected tier would fall out of every CASE WHEN tier ordering
+          # and be missing from retention reports.
+          - accepted_values:
+              arguments:
+                values: ['Bronze', 'Silver', 'Gold']
+      - name: is_current
+        description: SCD flag, 'Y' for the open version of the customer, otherwise 'N'.
+        data_tests:
+          # WHY: queries that want today's attributes filter is_current = 'Y'.
+          # BREAKS DOWNSTREAM: any other value (NULL, 'y') would hide customers from those queries.
+          - accepted_values:
+              arguments:
+                values: ['Y', 'N']
+
+  - name: dim_driver
+    description: Type 2 driver dimension (status, region, vehicle_type versions).
+    columns:
+      - name: driver_key
+        description: >
+          Surrogate key for dim_driver. Must be unique because fct tables join on it; a
+          duplicate would count each delivery twice in driver performance (Q6).
+        data_tests:
+          - unique
+          - not_null
+
+  - name: dim_restaurant
+    description: Type 2 restaurant dimension with city/state denormalized.
+    columns:
+      - name: restaurant_key
+        description: >
+          Surrogate key for dim_restaurant. Must be unique because commission is calculated by
+          joining each order to exactly one restaurant version; duplicates would double commission.
+        data_tests:
+          - unique
+          - not_null
+      - name: commission_rate
+        data_tests:
+          # WHY: commission is rate x net sales; a NULL rate makes the whole commission NULL.
+          # BREAKS DOWNSTREAM: Q1 and Q8 commission columns would silently under-report.
+          - not_null
+
+  - name: dim_item
+    description: Type 1 item dimension, one row per menu item.
+    columns:
+      - name: item_key
+        description: >
+          Surrogate key for dim_item. Unique because every order line joins to one item; a
+          repeat would duplicate lines and overstate units sold.
+        data_tests:
+          - unique
+          - not_null
+      - name: item_category
+        data_tests:
+          # WHY: the export had 15 casing variants of 5 categories; category mix (Q9) groups by it.
+          # BREAKS DOWNSTREAM: a wrong value would create a sixth slice in the category mix.
+          - accepted_values:
+              arguments:
+                values: ['Appetizer', 'Entree', 'Side', 'Dessert', 'Drink']
+
+  - name: dim_date
+    description: One row per calendar day; is_partial_month flags months the export does not fully cover.
+    columns:
+      - name: date_key
+        description: Integer yyyymmdd. Unique because each fact row joins to exactly one day.
+        data_tests:
+          - unique
+          - not_null
+
+  - name: fct_order_line
+    description: Fact at order-line grain (order_id + line_no).
+    columns:
+      - name: customer_key
+        description: Foreign key to dim_customer (version in force on the order date).
+        data_tests:
+          # WHY: every line must belong to a customer version.
+          # BREAKS DOWNSTREAM: a NULL key means the point-in-time join found no version, and the
+          # line silently drops out of every customer-level report.
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: restaurant_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_restaurant')
+                field: restaurant_key
+      - name: driver_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_driver')
+                field: driver_key
+      - name: item_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_item')
+                field: item_key
+      - name: date_key
+        data_tests:
+          # WHY: every order date must exist in dim_date so month/day attributes are available.
+          # BREAKS DOWNSTREAM: a missing date makes the line vanish from the monthly trend (Q4).
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: order_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['delivered', 'cancelled']
+
+  - name: fct_order
+    description: Fact at order grain; carries the order-level tip.
+    columns:
+      - name: order_id
+        description: >
+          Order number and primary key of fct_order. Unique because tip is stored once per
+          order; a duplicate order row would repeat the tip, the C2 double-counting trap.
+        data_tests:
+          - unique
+          - not_null
+      - name: tip_amount
+        data_tests:
+          # WHY: tips are non-negative; unrecorded tips are stored as 0 with tip_was_recorded = false.
+          # BREAKS DOWNSTREAM: a NULL tip makes SUM/AVG tip by payment method skip the order.
+          - not_null

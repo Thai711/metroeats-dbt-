@@ -1,0 +1,11 @@
+snapshots:
+  - name: snap_driver
+    relation: ref('stg_drivers')
+    description: >
+      Type 2 history of drivers. Status is only a current snapshot in the export (Ava Brooks,
+      the top driver of the last 90 days, shows as Inactive), so history starts here.
+    config:
+      unique_key: driver_id
+      strategy: check
+      check_cols: [status, region, vehicle_type]
+      schema: snapshots

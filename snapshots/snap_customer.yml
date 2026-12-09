@@ -1,0 +1,11 @@
+snapshots:
+  - name: snap_customer
+    relation: ref('stg_customers')
+    description: >
+      Type 2 history of customers. A new row is written when loyalty_tier or zip changes.
+      Example: a customer upgraded from Silver to Gold must keep Silver on earlier orders.
+    config:
+      unique_key: customer_id
+      strategy: check
+      check_cols: [loyalty_tier, zip, city, state]
+      schema: snapshots

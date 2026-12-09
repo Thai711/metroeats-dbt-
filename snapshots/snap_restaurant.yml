@@ -1,0 +1,11 @@
+snapshots:
+  - name: snap_restaurant
+    relation: ref('stg_restaurants')
+    description: >
+      Type 2 history of restaurants (commission_rate, is_active, location). Commission earned on an order depends on the rate in force
+      when the order was placed, so a rate change must not rewrite earlier orders.
+    config:
+      unique_key: restaurant_id
+      strategy: check
+      check_cols: [commission_rate, is_active, zip, city, state]
+      schema: snapshots
