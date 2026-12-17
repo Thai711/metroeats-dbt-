@@ -48,7 +48,9 @@ Main data-quality findings (from profiling in Milestone 1), and how the pipeline
 
 ## 3. Dimensional model
 
-Two fact tables and five dimensions (ERD: `docs/erd_star.png`; DDL: `ddl/10_create_star_schema.sql`).
+Two fact tables and five dimensions (ERD: `docs/erd_star.webp`; DDL: `ddl/10_create_star_schema.sql`).
+
+![Star schema ERD](docs/erd_star.webp)
 
 | Table | Grain | Key measures |
 |---|---|---|
