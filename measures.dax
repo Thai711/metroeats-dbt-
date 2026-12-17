@@ -1,0 +1,58 @@
+// MetroEats Power BI measures. Create them in a table called "_Measures" (Home > Enter data > empty table).
+// Revenue rules (same as Milestone 2/3): delivered orders only; lines with quantity = 99 are flagged
+// (fct_order_line[is_quantity_outlier]) and excluded from the "Clean" measures.
+
+Net Sales (Reported) =
+CALCULATE ( SUM ( fct_order_line[net_amount] ), fct_order_line[order_status] = "delivered" )
+
+Net Sales (Clean) =
+CALCULATE (
+    SUM ( fct_order_line[net_amount] ),
+    fct_order_line[order_status] = "delivered",
+    fct_order_line[is_quantity_outlier] = FALSE ()
+)
+
+Outlier Share of Net Sales =
+DIVIDE ( [Net Sales (Reported)] - [Net Sales (Clean)], [Net Sales (Reported)] )
+
+Flagged Lines =
+CALCULATE ( COUNTROWS ( fct_order_line ), fct_order_line[is_quantity_outlier] = TRUE () )
+
+Delivered Orders =
+CALCULATE ( COUNTROWS ( fct_order ), fct_order[order_status] = "delivered" )
+
+Avg Order Value (Clean) =
+DIVIDE ( [Net Sales (Clean)], CALCULATE ( DISTINCTCOUNT ( fct_order_line[order_id] ),
+         fct_order_line[order_status] = "delivered", fct_order_line[is_quantity_outlier] = FALSE () ) )
+
+Commission (Clean) =
+SUMX (
+    FILTER ( fct_order_line, fct_order_line[order_status] = "delivered" && fct_order_line[is_quantity_outlier] = FALSE () ),
+    fct_order_line[net_amount] * RELATED ( dim_restaurant[commission_rate] )
+)
+
+Cancel Rate =
+DIVIDE ( CALCULATE ( COUNTROWS ( fct_order ), fct_order[order_status] = "cancelled" ), COUNTROWS ( fct_order ) )
+
+// tip lives on fct_order (order grain), so it is never summed over lines
+Tips (Delivered) =
+CALCULATE ( SUM ( fct_order[tip_amount] ), fct_order[order_status] = "delivered" )
+
+Avg Tip per Delivered Order =
+DIVIDE ( [Tips (Delivered)], [Delivered Orders] )
+
+Net Sales (Clean) Prior Month =
+CALCULATE ( [Net Sales (Clean)], DATEADD ( dim_date[full_date], -1, MONTH ) )
+
+Net Sales MoM % =
+DIVIDE ( [Net Sales (Clean)] - [Net Sales (Clean) Prior Month], [Net Sales (Clean) Prior Month] )
+
+// use on charts so the partial month (Feb 2025, 4 days) does not look like a collapse
+Net Sales (Clean, complete months) =
+CALCULATE ( [Net Sales (Clean)], dim_date[is_partial_month] = FALSE () )
+
+Inactive Driver Delivery Share =
+DIVIDE (
+    CALCULATE ( [Delivered Orders], dim_driver[status] = "Inactive" ),
+    [Delivered Orders]
+)
